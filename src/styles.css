@@ -632,6 +632,40 @@ button:disabled {
   font-weight: 800;
 }
 
+.reservation-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.reservation-cancel {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink-soft);
+  background: transparent;
+  font-size: 0.78rem;
+  font-weight: 750;
+  transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+
+.reservation-cancel:not(:disabled):hover {
+  color: var(--coral-dark);
+  border-color: rgba(255, 125, 97, 0.55);
+  background: rgba(255, 125, 97, 0.1);
+}
+
+.reservation-cancel:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.reservation-cancel:disabled {
+  opacity: 0.55;
+}
+
 .empty-schedule,
 .empty-state {
   padding: 42px 24px;
@@ -728,6 +762,7 @@ footer {
   .section-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
   .reservation-row { grid-template-columns: 60px 20px 1fr; }
   .reservation-state { display: none; }
+  .reservation-actions { grid-column: 1 / -1; justify-content: flex-start; }
   footer { flex-direction: column; justify-content: center; gap: 8px; }
 }
 

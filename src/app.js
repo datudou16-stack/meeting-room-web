@@ -24,7 +24,8 @@ const elements = {
 const state = {
   rooms: [],
   selectedRoomId: null,
-  toastTimer: null
+  toastTimer: null,
+  cancellingIds: new Set()
 };
 
 function localDateString(date = new Date()) {
@@ -62,7 +63,9 @@ async function api(path, options = {}) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(body.error ?? "请求失败，请稍后重试");
+    const error = new Error(body.error ?? "请求失败，请稍后重试");
+    error.status = response.status;
+    throw error;
   }
   return body;
 }
@@ -162,17 +165,78 @@ function renderReservations(reservations) {
     return;
   }
 
-  elements.reservationList.innerHTML = reservations.map((reservation) => `
-    <article class="reservation-row">
-      <time>${escapeHtml(reservation.startTime)}<span>${escapeHtml(reservation.endTime)}</span></time>
-      <div class="reservation-line"><span></span></div>
-      <div class="reservation-copy">
-        <h3>${escapeHtml(reservation.title)}</h3>
-        <p>${escapeHtml(reservation.roomName)} · ${escapeHtml(reservation.organizer)}</p>
-      </div>
-      <span class="reservation-state">已确认</span>
-    </article>
-  `).join("");
+  elements.reservationList.innerHTML = reservations.map((reservation) => {
+    const reservationId = reservation.id ? escapeHtml(reservation.id) : "";
+    const title = escapeHtml(reservation.title);
+    const cancelButton = reservationId
+      ? `
+        <button class="reservation-cancel" type="button" data-testid="cancel-reservation" data-reservation-id="${reservationId}" aria-label="取消预约：${title}">
+          取消预约
+        </button>
+      `
+      : "";
+
+    return `
+      <article class="reservation-row" data-testid="reservation-row" data-reservation-id="${reservationId}">
+        <time>${escapeHtml(reservation.startTime)}<span>${escapeHtml(reservation.endTime)}</span></time>
+        <div class="reservation-line"><span></span></div>
+        <div class="reservation-copy">
+          <h3>${title}</h3>
+          <p>${escapeHtml(reservation.roomName)} · ${escapeHtml(reservation.organizer)}</p>
+        </div>
+        <div class="reservation-actions">
+          <span class="reservation-state">已确认</span>
+          ${cancelButton}
+        </div>
+      </article>
+    `;
+  }).join("");
+
+  elements.reservationList.querySelectorAll(".reservation-cancel").forEach((button) => {
+    const reservation = reservations.find((item) => item.id === button.dataset.reservationId);
+    if (!reservation) return;
+    button.addEventListener("click", () => cancelReservation(reservation, button));
+  });
+}
+
+function describeReservation(reservation) {
+  return [
+    `会议主题：${reservation.title}`,
+    `会议室：${reservation.roomName}`,
+    `时段：${reservation.startTime}–${reservation.endTime}`
+  ].join("\n");
+}
+
+async function cancelReservation(reservation, button) {
+  const reservationId = reservation?.id;
+  if (!reservationId || state.cancellingIds.has(reservationId)) return;
+
+  const confirmed = window.confirm(
+    `确定取消这场会议吗？\n${describeReservation(reservation)}\n取消后该会议室该时段将重新开放预约。`
+  );
+  if (!confirmed) return;
+
+  state.cancellingIds.add(reservationId);
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  button.textContent = "取消中…";
+
+  try {
+    await api(`/api/reservations/${encodeURIComponent(reservationId)}`, { method: "DELETE" });
+    showToast("预约已取消，该时段已重新开放");
+    await loadDashboard();
+  } catch (error) {
+    showToast(error.message, "error");
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+    button.textContent = originalText;
+    if (error.status === 404) {
+      await loadDashboard();
+    }
+  } finally {
+    state.cancellingIds.delete(reservationId);
+  }
 }
 
 async function loadDashboard() {
